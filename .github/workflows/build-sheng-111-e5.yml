@@ -5,6 +5,7 @@
 # dedicated cursor and combined motion flushes (#355/#370), which is what we want.
 # Boot only: v1.1.1 changed nothing in the root-image path, so userdata stays as is.
 # 3-way race: no concurrency group, so a stuck queued run never blocks the retry.
+# Retrigger without touching this file: bump .github/trigger-v111-e5.txt.
 name: build sheng 12g v111 e5
 
 on:
@@ -12,6 +13,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/build-sheng-111-e5.yml'
+      - '.github/trigger-v111-e5.txt'
   workflow_dispatch:
 
 permissions:
@@ -52,7 +54,6 @@ jobs:
           sed -i '' 's/0xe4/0xe5/g' package/tests/battmgr_host.c
           grep -n 'SHENG_BATTMGR_KEYBOARD_PLUGIN' package/ShengBattmgr.h | grep '0xe5u'
           grep -c '0xe5' package/tests/battmgr_host.c
-          git -C . log -1 --format='base commit: %H %s'
 
       - name: Resolve pinned companion refs
         id: pins
