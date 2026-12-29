@@ -1,5 +1,6 @@
 # Same self-contained build as build-sheng-12g.yml, but adds dpu-layers=1 to the
-# macOS kernel args and only stages boot.img (userdata root image already installed).
+# macOS kernel args, patches the keyboard-cover battery property for the OS4.0.4
+# base, and only stages boot.img (userdata root image already installed).
 # Separate file because the original workflow ended up disabled_manually on this fork.
 # 3-way race: no concurrency group, so a stuck queued run never blocks the retry.
 name: build sheng 12g dpu1
@@ -50,6 +51,19 @@ jobs:
           print('patched dpu-layers=1')
           PY
           grep -n 'dpu-layers' board.toml
+
+      # OS4.0.4.0.XNXCNXM shifts the ADSP battmgr property IDs from 0xa5 up by one
+      # (issue #259: keyboard_plugin = 0xe5). With the upstream 0xe4, calibrated for
+      # the OS3.0.305/306 line, the firmware never sees the keyboard cover state, so a
+      # newly attached USB-C charger is not detected and charging stays at the 5 V
+      # fallback (issue #195). Only SHENG_BATTMGR_KEYBOARD_PLUGIN is affected.
+      - name: Patch keyboard-cover battery property (OS4.0.4 base)
+        working-directory: device
+        run: |
+          sed -i '' 's/SHENG_BATTMGR_KEYBOARD_PLUGIN 0xe4u/SHENG_BATTMGR_KEYBOARD_PLUGIN 0xe5u/' package/ShengBattmgr.h
+          sed -i '' 's/0xe4/0xe5/g' package/tests/battmgr_host.c
+          grep -n 'SHENG_BATTMGR_KEYBOARD_PLUGIN' package/ShengBattmgr.h | grep '0xe5u'
+          grep -c '0xe5' package/tests/battmgr_host.c
 
       - name: Resolve pinned companion refs
         id: pins
