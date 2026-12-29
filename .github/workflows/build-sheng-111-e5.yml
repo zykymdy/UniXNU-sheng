@@ -4,7 +4,9 @@
 # No dpu-layers override: v1.1.1 restored the 4-layer default with the slot-3
 # dedicated cursor and combined motion flushes (#355/#370).
 # Boot only: v1.1.1 changed nothing in the root-image path, so userdata stays as is.
-# 3-way race: no concurrency group, so a stuck queued run never blocks the retry.
+# 8-way race: macos-26 capacity is the bottleneck; queued jobs that never get a
+# runner are cancelled after 15 minutes, so more identical legs mean more chances
+# inside that window. Actions minutes are free on public repos.
 # Retrigger without touching this file: bump .github/trigger-v111-e5.txt.
 name: build sheng 12g v111 e5
 
@@ -27,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        leg: [a, b, c]
+        leg: [a, b, c, d, e, f, g, h]
     env:
       UNIXNU_IPSW_JOBS: 16
       HOMEBREW_NO_AUTO_UPDATE: 1
