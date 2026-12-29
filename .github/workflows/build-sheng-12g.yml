@@ -36,6 +36,22 @@ jobs:
           path: device
           submodules: recursive
 
+      - name: Inject dpu-layers=1 (internal panel scanout)
+        working-directory: device
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('board.toml')
+          s = p.read_text()
+          needle = '"dpu-vblank=1", "dp=3"'
+          repl = '"dpu-vblank=1", "dpu-layers=1", "dp=3"'
+          if s.count(needle) != 1:
+              raise SystemExit(f'expected exactly one macOS args list, found {s.count(needle)}')
+          p.write_text(s.replace(needle, repl))
+          print('patched dpu-layers=1')
+          PY
+          grep -n 'dpu-layers' board.toml
+
       - name: Resolve pinned companion refs
         id: pins
         run: |
