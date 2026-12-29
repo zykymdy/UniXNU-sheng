@@ -1,5 +1,5 @@
-# 3-way parallel acquisition race: macOS-26 hosted capacity is flaky today,
-# each matrix leg queues independently and the first one to get a runner wins.
+# 3-way parallel acquisition race (no concurrency group: a stuck queued run must
+# never serialise the next attempt). First leg to get a macOS runner wins.
 name: build sheng 12g
 
 # Self-contained port of upstream `.github/workflows/macos-lab.yml` for one device:
@@ -14,10 +14,6 @@ on:
 
 permissions:
   contents: read
-
-concurrency:
-  group: build-sheng-12g-${{ github.ref }}
-  cancel-in-progress: false
 
 jobs:
   images:
