@@ -1,5 +1,5 @@
-# retry-2 2026-12-29T05:20Z: previous run 52449628962 failed with
-# "The job was not acquired by Runner of type hosted" (GitHub-side macOS capacity).
+# 3-way parallel acquisition race: macOS-26 hosted capacity is flaky today,
+# each matrix leg queues independently and the first one to get a runner wins.
 name: build sheng 12g
 
 # Self-contained port of upstream `.github/workflows/macos-lab.yml` for one device:
@@ -21,8 +21,13 @@ concurrency:
 
 jobs:
   images:
+    name: images-${{ matrix.leg }}
     runs-on: macos-26
     timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: [a, b, c]
     env:
       UNIXNU_IPSW_JOBS: 16
       HOMEBREW_NO_AUTO_UPDATE: 1
@@ -76,14 +81,9 @@ jobs:
           if [ -d "/Applications/Xcode_26.6.app/Contents/Developer" ]; then
             XCODE_DEV="/Applications/Xcode_26.6.app/Contents/Developer"
           else
-            LATEST_26=$(ls -d /Applications/Xcode_26.*.app 2>/dev/null | sort -V | tail -n 1 || true)
-            if [ -n "$LATEST_26" ] && [ -d "$LATEST_26/Contents/Developer" ]; then
-              XCODE_DEV="$LATEST_26/Contents/Developer"
-            elif [ -d "/Applications/Xcode.app/Contents/Developer" ]; then
-              XCODE_DEV="/Applications/Xcode.app/Contents/Developer"
-            fi
+            echo "Xcode 26.6 missing on this image; refusing to build with an older SDK" >&2
+            exit 1
           fi
-          [ -n "$XCODE_DEV" ] || { echo "No usable Xcode installation found under /Applications" >&2; exit 1; }
           echo "DEVELOPER_DIR=$XCODE_DEV" >> "$GITHUB_ENV"
           DEVELOPER_DIR="$XCODE_DEV" xcodebuild -version
           DEVELOPER_DIR="$XCODE_DEV" xcrun --sdk iphoneos --show-sdk-version
@@ -168,7 +168,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: sheng-macos-27-16k-12gb
+          name: sheng-16k-12gb-${{ matrix.leg }}
           path: artifacts/
           compression-level: 0
           retention-days: 3
@@ -176,7 +176,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: build-logs-16k-12gb
+          name: build-logs-16k-12gb-${{ matrix.leg }}
           path: |
             UniXNU/out/sheng/*/*/logs/*.log
             UniXNU/out/sheng/*/*/tree/build/native-metal/*.log
