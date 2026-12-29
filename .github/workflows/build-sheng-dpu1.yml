@@ -1,0 +1,172 @@
+# Same self-contained build as build-sheng-12g.yml, but adds dpu-layers=1 to the
+# macOS kernel args and only stages boot.img (userdata root image already installed).
+# Separate file because the original workflow ended up disabled_manually on this fork.
+# 3-way race: no concurrency group, so a stuck queued run never blocks the retry.
+name: build sheng 12g dpu1
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build-sheng-dpu1.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  images:
+    name: images-${{ matrix.leg }}
+    runs-on: macos-26
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: [a, b, c]
+    env:
+      UNIXNU_IPSW_JOBS: 16
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      GITHUB_TOKEN: ${{ github.token }}
+      UNIXNU_UNIQUE_CHIP_ID: a7c3e915
+      UNIXNU_LAB_PASSWORD: Sheng2026
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: device
+          submodules: recursive
+
+      - name: Inject dpu-layers=1 (internal panel scanout)
+        working-directory: device
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('board.toml')
+          s = p.read_text()
+          needle = '"dpu-vblank=1", "dp=3"'
+          repl = '"dpu-vblank=1", "dpu-layers=1", "dp=3"'
+          if s.count(needle) != 1:
+              raise SystemExit(f'expected exactly one macOS args list, found {s.count(needle)}')
+          p.write_text(s.replace(needle, repl))
+          print('patched dpu-layers=1')
+          PY
+          grep -n 'dpu-layers' board.toml
+
+      - name: Resolve pinned companion refs
+        id: pins
+        run: |
+          python3 - > "$GITHUB_OUTPUT" <<'PY'
+          import tomllib
+          from pathlib import Path
+          pins = tomllib.loads(Path('device/configs/companion-pins.toml').read_text())['companion']
+          for key in ('unixnu', 'nativemetal', 'uefi'):
+              print(f'{key}={pins[key]["commit"]}')
+          PY
+
+      - uses: actions/checkout@v4
+        with:
+          repository: UniXNU/UniXNU
+          ref: ${{ steps.pins.outputs.unixnu }}
+          path: UniXNU
+          submodules: recursive
+
+      - uses: actions/checkout@v4
+        with:
+          repository: UniXNU/NativeMetal
+          ref: ${{ steps.pins.outputs.nativemetal }}
+          path: NativeMetal
+
+      - uses: actions/checkout@v4
+        with:
+          repository: UniXNU/uefi-sheng
+          ref: ${{ steps.pins.outputs.uefi }}
+          path: uefi-sheng
+          submodules: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+
+      - name: Select Xcode
+        run: |
+          XCODE_DEV=""
+          if [ -d "/Applications/Xcode_26.6.app/Contents/Developer" ]; then
+            XCODE_DEV="/Applications/Xcode_26.6.app/Contents/Developer"
+          else
+            echo "Xcode 26.6 missing on this image; refusing to build with an older SDK" >&2
+            exit 1
+          fi
+          echo "DEVELOPER_DIR=$XCODE_DEV" >> "$GITHUB_ENV"
+          DEVELOPER_DIR="$XCODE_DEV" xcodebuild -version
+          DEVELOPER_DIR="$XCODE_DEV" xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Install build tools
+        run: |
+          brew install dtc llvm lld cmake mtools ninja bison pkgconf rustup unifdef openssl@3 zstd blacktop/tap/ipsw glslang
+          LLVM_PREFIX=$(brew --prefix llvm)
+          LLD_PREFIX=$(brew --prefix lld)
+          BISON_PREFIX=$(brew --prefix bison)
+          {
+            echo "$HOME/.cargo/bin"
+            echo "$BISON_PREFIX/bin"
+          } >> "$GITHUB_PATH"
+          TOOLCHAIN_DIR="$(pwd)/uefi-toolchain"
+          mkdir -p "$TOOLCHAIN_DIR"
+          for name in clang llvm-lib llvm-rc llvm-nm llvm-objcopy; do
+            ln -sf "$LLVM_PREFIX/bin/$name" "$TOOLCHAIN_DIR/$name"
+          done
+          ln -sf "$LLD_PREFIX/bin/lld-link" "$TOOLCHAIN_DIR/lld-link"
+          {
+            echo "CLANG_BIN=$TOOLCHAIN_DIR/"
+            echo "NATIVE_METAL_DIR=$(pwd)/NativeMetal"
+            echo "UNIXNU_NATIVEMETAL_DIR=$(pwd)/NativeMetal"
+          } >> "$GITHUB_ENV"
+          RUST_CHANNEL="stable"
+          if [ -f "NativeMetal/rust-toolchain.toml" ]; then
+            RUST_CHANNEL=$(python3 -c "import tomllib;print(tomllib.loads(open('NativeMetal/rust-toolchain.toml').read())['toolchain'].get('channel','stable'))")
+          fi
+          rustup toolchain install "$RUST_CHANNEL" --profile minimal --component rust-src
+          rustup default "$RUST_CHANNEL"
+
+      - name: Prepare installation
+        working-directory: UniXNU
+        env:
+          UNIXNU_ROOT: ${{ github.workspace }}/UniXNU
+        run: |
+          ./unixnu defconfig sheng_macos_defconfig -D ../device --os macos-27
+          ./unixnu fetch --os macos-27
+          python3 ../device/scripts/prepare-macos-install.py
+
+      - name: Build images
+        id: build-images
+        working-directory: device
+        run: |
+          scripts/package.sh \
+            --os macos-27 \
+            --page-size 16k \
+            --ram 12gb \
+            --gpu-backend native \
+            --unixnu ../UniXNU \
+            --uefi ../uefi-sheng
+
+      - name: Stage boot artifacts
+        env:
+          WORK_DIR: UniXNU/out/sheng/macos-27.3-26C5035r/sheng_macos
+        run: |
+          mkdir -p artifacts
+          cp "$WORK_DIR"/boot/boot*.img "$WORK_DIR/package.manifest.json" artifacts/
+          grep -o 'dpu-layers=[0-9]*' artifacts/package.manifest.json || echo 'WARNING: dpu-layers missing from manifest'
+          sha256sum artifacts/* || shasum -a 256 artifacts/*
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sheng-dpu1-boot-${{ matrix.leg }}
+          path: artifacts/
+          retention-days: 3
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: build-logs-dpu1-12gb-${{ matrix.leg }}
+          path: |
+            UniXNU/out/sheng/*/*/logs/*.log
+          retention-days: 3
