@@ -1,3 +1,5 @@
+# retry-2 2026-12-29T05:20Z: previous run 52449628962 failed with
+# "The job was not acquired by Runner of type hosted" (GitHub-side macOS capacity).
 name: build sheng 12g
 
 # Self-contained port of upstream `.github/workflows/macos-lab.yml` for one device:
@@ -169,7 +171,7 @@ jobs:
           name: sheng-macos-27-16k-12gb
           path: artifacts/
           compression-level: 0
-          retention-days: 1
+          retention-days: 3
 
       - uses: actions/upload-artifact@v4
         if: failure()
@@ -179,4 +181,4 @@ jobs:
             UniXNU/out/sheng/*/*/logs/*.log
             UniXNU/out/sheng/*/*/tree/build/native-metal/*.log
             UniXNU/out/sheng/*/*/tree/build/sheng-source-storage/*.log
-          retention-days: 1
+          retention-days: 3
