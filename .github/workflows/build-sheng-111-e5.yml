@@ -1,14 +1,16 @@
-# CC 1.1.1 base: builds UniXNU/UniXNU-sheng at tag v1.1.1 with the OS4.0.4.0.XNXCNXM
+# CC v1.1.2 base: builds UniXNU/UniXNU-sheng at tag v1.1.2 with the OS4.0.4.0.XNXCNXM
 # battmgr property table (script .github/os404-battmgr-patch.py: slave_authentic,
 # fg2_rm, fg2_fcc, keyboard_plugin all +1 per issue #259).
-# No dpu-layers override: v1.1.1 restored the 4-layer default with the slot-3
+# v1.1.2 vs v1.1.1: NativeMetal A740 texture barrier / SYSMEM clear fix (WindowServer
+# split rings, Chrome 159 speckles), QcomIris decode/encode bump, refreshed pins.
+# No dpu-layers override: v1.1.1+ restored the 4-layer default with the slot-3
 # dedicated cursor and combined motion flushes (#355/#370).
-# Boot only: v1.1.1 changed nothing in the root-image path, so userdata stays as is.
+# Boot only: v1.1.2 changed nothing in the root-image seed path, so userdata stays.
 # 8-way race: macos-26 capacity is the bottleneck; queued jobs that never get a
 # runner are cancelled after 15 minutes, so more identical legs mean more chances
 # inside that window. Actions minutes are free on public repos.
 # Retrigger without touching this file: bump .github/trigger-v111-e5.txt.
-name: build sheng 12g v111 e5
+name: build sheng 12g v112 e5
 
 on:
   push:
@@ -40,7 +42,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: UniXNU/UniXNU-sheng
-          ref: v1.1.1
+          ref: v1.1.2
           path: device
           submodules: recursive
 
