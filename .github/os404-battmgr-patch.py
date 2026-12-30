@@ -42,18 +42,12 @@ EDITS = [
 
 def apply(path, mapping):
     text = path.read_text()
-    lines = text.split('\n')
-    hits = {old: 0 for old, _ in mapping}
-    for i, line in enumerate(lines):
-        stripped = line.strip()
-        for old, new in mapping:
-            if stripped == old:
-                lines[i] = line.replace(old, new)
-                hits[old] += 1
-    missing = [old for old, n in hits.items() if n != 1]
-    if missing:
-        raise SystemExit(f'{path}: expected exactly one match for {missing}, got {hits}')
-    path.write_text('\n'.join(lines))
+    for old, new in mapping:
+        hits = text.count(old)
+        if hits != 1:
+            raise SystemExit(f'{path}: expected exactly one match for {old!r}, got {hits}')
+        text = text.replace(old, new)
+    path.write_text(text)
     for old, new in mapping:
         print(f'{path.name}: {old} -> {new}')
 
