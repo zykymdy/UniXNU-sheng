@@ -6,7 +6,7 @@ OS4.0.2x line. Issue #259 (read-only objdump on the stock
 qti_battery_charger.ko) shows that on OS4.0.4.0.XNXCNXM every property from
 0xa5 up shifts by one:
 
-    slave_authentic   0xa5 -> 0xa6
+    slave_authentic   0xa5 -> 0xa6   (both ShengBattmgr.c and ShengChargeAuth.c)
     fg2_rm            0xa6 -> 0xa7
     fg2_fcc           0xa7 -> 0xa8
     keyboard_plugin   0xe4 -> 0xe5
@@ -37,6 +37,10 @@ EDITS = [
         ('#define SHENG_BATTMGR_KEYBOARD_PLUGIN 0xe4u',
          '#define SHENG_BATTMGR_KEYBOARD_PLUGIN 0xe5u'),
     ]),
+    ('package/ShengChargeAuth.c', [
+        ('SlaveAuthentic = 0xa5,',
+         'SlaveAuthentic = 0xa6,'),
+    ]),
 ]
 
 
@@ -64,4 +68,7 @@ for line in (root / 'package/ShengBattmgr.c').read_text().split('\n'):
         print(line.strip())
 for line in (root / 'package/ShengBattmgr.h').read_text().split('\n'):
     if 'SHENG_BATTMGR_KEYBOARD_PLUGIN' in line:
+        print(line.strip())
+for line in (root / 'package/ShengChargeAuth.c').read_text().split('\n'):
+    if 'SlaveAuthentic' in line:
         print(line.strip())
