@@ -1,4 +1,4 @@
-retry 2026-12-30 09:05 Asia/Shanghai
+retry 2026-12-30 09:52 Asia/Shanghai
 
 8-leg macos-26 race; this file is the cheap retrigger marker watched by
 .github/workflows/build-sheng-111-e5.yml. Bump the timestamp to start a new round.
